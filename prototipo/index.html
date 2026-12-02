@@ -89,6 +89,11 @@
   .quem select { font-size:14px; padding:5px 8px; border:1px dashed var(--border-forte); border-radius:7px; background:var(--surface); color:var(--fg); max-width:190px; }
   .ir { border:2px solid var(--accent); background:var(--accent); color:var(--accent-fg); font-size:14px; font-weight:700; padding:6px 14px; border-radius:8px; cursor:pointer; white-space:nowrap; }
   .ir:hover { background:var(--accent-escuro); border-color:var(--accent-escuro); }
+  /* Modo foco (versão 47): botão no topo e o que some da tela */
+  .bt-foco { font:inherit; font-size:14px; font-weight:700; padding:6px 12px; border-radius:8px; cursor:pointer; white-space:nowrap;
+             border:2px solid var(--accent); background:var(--surface); color:var(--accent); }
+  .bt-foco[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+  body.foco #menu, body.foco #faixa { display:none; }
   .mem-topo { display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:13.5px;
     font-weight:600; color:inherit; opacity:.75; text-decoration:none; white-space:nowrap;
     padding:5px 10px; border-radius:7px; border:1px solid transparent; }
@@ -490,6 +495,7 @@
       <label class="quem" title="Só existe no protótipo: no sistema, é quem fez login.">vendo como
         <select id="eu"></select>
       </label>
+      <button type="button" class="bt-foco" id="bt-foco" data-acao="foco" aria-pressed="false" title="Mostra só o que é seu: tarefas, avisos e o que falta no RH">Modo foco</button>
       <button type="button" class="ir" id="ir" data-acao="ir"></button>
       <a class="mem-topo" href="../" target="_blank" rel="noopener" title="A página do Escritório de Processos: todas as ferramentas, e como falar com a equipe">Página do Escritório <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
     </div>
@@ -680,6 +686,7 @@
     </label>
     <div class="grupo-linha">
       <button type="button" class="bt pri" data-acao="dn-salvar">Abrir</button>
+      <button type="button" class="bt" data-acao="dn-salvar" data-feita="1" id="dn-feita">Já fiz — registrar concluída</button>
       <button type="button" class="bt" data-acao="fechar" data-id="dlg-nova">Cancelar</button>
     </div>
   </div>
@@ -1131,6 +1138,11 @@
   // ======================================================================
   let eu = REAL ? REAL.eu : CHEFE;
   let tela = "trabalho";
+  // Versão 47: modo foco — cada pessoa liga o seu, e o navegador lembra.
+  const focoLigado = () => { try { return localStorage.getItem("epp-foco:" + eu) === "1"; } catch (e) { return false; } };
+  const guardarFoco = v => { try { localStorage.setItem("epp-foco:" + eu, v ? "1" : "0"); } catch (e) {} };
+  let focoSemGuardar = {};   // se o navegador não deixar guardar, vale enquanto a página está aberta
+  const emFoco = () => (eu in focoSemGuardar) ? focoSemGuardar[eu] : focoLigado();
   let vista = { tipo:"caixa", id:"minhas" };      // abre sempre em Minhas tarefas (versão 23)
   let avisoMsg = "";
   let verOlhados = false;
@@ -2335,8 +2347,8 @@
   }
   // Seção que abre e fecha. Começa recolhida; a escolha fica, por pessoa.
   const secoesAbertas = {};
-  function secao(id, cor, titulo, itens, sub = "", alarme = false) {
-    const k = eu + ":" + id, aberta = !!secoesAbertas[k], n = itens.length;
+  function secao(id, cor, titulo, itens, sub = "", alarme = false, conta = null) {
+    const k = eu + ":" + id, aberta = !!secoesAbertas[k], n = conta === null ? itens.length : conta;
     return `
     <div class="bloco secao" style="--bc:${cor}">
       <button type="button" class="bloco-cab" data-acao="secao" data-id="${id}" aria-expanded="${aberta}">
@@ -2423,7 +2435,8 @@
   // ======================================================================
   // Todo contador abre alguma coisa, e fica aceso enquanto ela está aberta.
   function desenharFaixa() {
-    const chefe = eu === CHEFE;
+    const chefe = eu === CHEFE, foco = emFoco();
+    if (foco) { $("#resumo").innerHTML = ""; return; }   // modo foco: sem cartões (revisão de 02/12)
     $("#resumo").innerHTML = [
       ["minhas",     minhasTarefas().length + minhasRotinas().length, "minhas tarefas", "var(--accent)"],
       ["chegou",     novos().length,                          "pedidos novos",  "var(--azul)"],
@@ -2492,7 +2505,7 @@
     $("#pe").innerHTML = `<b>CGGES</b> — Escritório de Processos da SPU.
         ${REAL ? `<span class="versao">Home EPP · área da equipe · entrou como ${curto(eu)}</span>
         <button type="button" class="link" data-acao="sair">Sair</button>`
-        : `<span class="versao">Home EPP · área logada · protótipo de 24/11/2026 (versão 44) · dados de exemplo</span>`}`;
+        : `<span class="versao">Home EPP · área logada · protótipo de 02/12/2026 (versão 47) · dados de exemplo</span>`}`;
   }
 
   // Na frente os projetos vêm recolhidos. Abre sozinho só o que tem alerta: tarefa
@@ -2705,6 +2718,18 @@
           r.feitas.map(t => linhaTarefa(t, { pessoa:true })).join("")) : ""}`;
   }
 
+  const linhaIdeia = i => `
+            <div class="linha" style="--fc:${i.frente ? frente(i.frente).cor : "transparent"}">
+              <div class="linha-corpo" style="cursor:default">
+                <span class="mt-nome">${i.texto}</span>
+                ${i.frente ? `<span class="mt-onde">${frente(i.frente).nome}</span>` : ""}
+                <span class="mt-pe">de ${curto(i.quem)}, ${quando(i.quando)}</span>
+              </div>
+              <div class="linha-acoes">
+                <button type="button" class="bt pri" data-acao="ideia-virar" data-id="${i.id}">Virar trabalho</button>
+                <button type="button" class="bt" data-acao="ideia-descartar" data-id="${i.id}">Descartar</button>
+              </div>
+            </div>`;
   function vistaCaixa(id) {
     const chefe = eu === CHEFE;
     if (id === "minhas") {
@@ -2806,18 +2831,7 @@
     if (id === "ideias") {
       return `
         ${banda("var(--off)", "", "Ideias", "")}
-        ${bloco("var(--off)", chefe ? "Ideias" : "As suas ideias", minhasIdeias().length, minhasIdeias().map(i => `
-            <div class="linha" style="--fc:${i.frente ? frente(i.frente).cor : "transparent"}">
-              <div class="linha-corpo" style="cursor:default">
-                <span class="mt-nome">${i.texto}</span>
-                ${i.frente ? `<span class="mt-onde">${frente(i.frente).nome}</span>` : ""}
-                <span class="mt-pe">de ${curto(i.quem)}, ${quando(i.quando)}</span>
-              </div>
-              <div class="linha-acoes">
-                <button type="button" class="bt pri" data-acao="ideia-virar" data-id="${i.id}">Virar trabalho</button>
-                <button type="button" class="bt" data-acao="ideia-descartar" data-id="${i.id}">Descartar</button>
-              </div>
-            </div>`).join("") +
+        ${bloco("var(--off)", chefe ? "Ideias" : "As suas ideias", minhasIdeias().length, minhasIdeias().map(linhaIdeia).join("") +
             `<div class="nova-linha"><input type="text" data-nova="ideia" placeholder="Uma ideia que ainda não é trabalho" aria-label="Nova ideia"><button type="button" class="bt bt-criar" data-acao="criar-linha">Criar ideia</button></div>`)}`;
     }
     if (id === "paralisado") {
@@ -2879,15 +2893,53 @@
   // andamento. Minhas tarefas já abre no centro; as rotinas viraram tarefas recorrentes.
   function desenharComigo() {
     const pedem = minhasTarefas().filter(andamentoPendente);
+    if (emFoco()) { $("#comigo").innerHTML = rhEmFoco() + quadroAtalhos(); return; }
     $("#comigo").innerHTML = petrvsDaDireita(true) + quadroAnotacoes() + quadroAtalhos() +
       (pedem.length ? bloco("var(--meio)", "Pediram andamento", pedem.length, pedem.map(t => linhaTarefa(t, { onde:true })).join("")) : "");
+  }
+  // Modo foco: o RH do Escritório só com o que falta à própria pessoa. Para o chefe, o de sempre.
+  function rhEmFoco() {
+    if (eu === CHEFE) return petrvsDaDireita(true);
+    const faltam = mesesNaTela().filter(m => !m.marcas[eu].petrvs);
+    return bloco("var(--mes)", "RH do Escritório", faltam.length,
+      faltam.map(m => linhaMeuPetrvs(m, true)).join(""),
+      "Nada falta para você no RH do Escritório.", "", "mes");
+  }
+  // Revisão de 02/12: no foco, o centro junta tudo o que é da pessoa, em seções que abrem e
+  // fecham, com o número (ou o alerta) na barra de cada uma. Seção de tarefa com zero não aparece.
+  function vistaFoco() {
+    const mt = minhasTarefas(), pedem = mt.filter(andamentoPendente), fora = ausenciaDe(eu);
+    const g = { nao:[], and:[], venc:[], para:[] };
+    mt.filter(t => !andamentoPendente(t)).forEach(t => { const k = secaoDaTarefa(t); if (g[k]) g[k].push(linhaTarefa(t, { onde:true, comentar:true })); });
+    suspensas().filter(t => comigo(t) && !voltou(t)).forEach(t => g.para.push(linhaTarefa(t, { onde:true, comentar:true })));
+    rotinasDe(eu).forEach(r => { const st = estadoRotina(r);
+      if (st.chave !== "fechado") g[st.parada ? "venc" : "and"].push(linhaRotina(r, { onde:true })); });
+    const ns = minhasAnotacoes().slice().sort((a, b) => a.quando < b.quando ? 1 : -1), nv = novos();
+    const se = (cond, ...a) => cond ? secao(...a) : "";
+    return `
+      ${banda("var(--accent)", "", "Meu trabalho", fora
+          ? `<b>Você está de ${foraAte(fora)}.</b> As suas tarefas estão com os suplentes e voltam para você quando o período acabar.` : "",
+          `<div class="grupo-linha"><button type="button" class="bt pri" data-acao="nova-minha">Nova tarefa</button></div>`)}
+      ${se(pedem.length, "f-pedem", "var(--alerta)", "Pediram andamento", pedem.map(t => linhaTarefa(t, { onde:true, comentar:true })), "", true)}
+      ${se(g.venc.length, "venc", "var(--alerta)", "Vencidas",      g.venc, "", true)}
+      ${se(g.nao.length,  "nao",  "var(--off)",    "Não iniciadas", g.nao)}
+      ${se(g.and.length,  "and",  "var(--accent)", "Em andamento",  g.and)}
+      ${se(g.para.length, "para", "var(--roxo)",   "Paralisadas",   g.para)}
+      ${se(nv.length, "f-pedidos", "var(--azul)", "Pedidos novos", nv.map(p => linhaPedido(p, true)))}
+      ${secao("f-notas", "var(--accent)", "Minhas anotações", [...ns.map(linhaAnotacao), campoMinha()], "", false, ns.length)}
+      ${secao("f-ideias", "var(--off)", eu === CHEFE ? "Ideias" : "Minhas ideias", [...minhasIdeias().map(linhaIdeia),
+          `<div class="nova-linha"><input type="text" data-nova="ideia" placeholder="Uma ideia que ainda não é trabalho" aria-label="Nova ideia"><button type="button" class="bt bt-criar" data-acao="criar-linha">Criar ideia</button></div>`],
+          "", false, minhasIdeias().length)}`;
   }
 
   function desenharTrabalho() {
     desenharFaixa(); desenharMenu(); desenharComigo();
+    const foco = emFoco();
     $("#meio").innerHTML =
       (avisoMsg ? `<p class="aviso">${avisoMsg}</p>` : "") +
-      (vista.tipo === "frentes" ? vistaFrentes()
+      (foco && vista.tipo !== "caixa" ? `<button type="button" class="link" data-acao="vista" data-tipo="caixa" data-id="minhas">← Meu trabalho</button>` : "") +
+      (foco && vista.tipo === "caixa" ? vistaFoco()
+       : vista.tipo === "frentes" ? vistaFrentes()
        : vista.tipo === "frente" ? vistaFrente(frente(vista.id))
        : vista.tipo === "projeto" ? vistaProjeto(projeto(vista.id))
        : vistaCaixa(vista.id));
@@ -3088,6 +3140,11 @@
     $("#tela-painel").hidden = noTrabalho;
     $("#mod-titulo").textContent = noTrabalho ? "Área de trabalho" : chefe ? "Painel dos trabalhos" : "Meu painel";
     $("#ir").textContent = noTrabalho ? (chefe ? "Painel dos trabalhos →" : "Meu painel →") : "← Área de trabalho";
+    const foco = emFoco();
+    document.body.classList.toggle("foco", foco);
+    $("#bt-foco").setAttribute("aria-pressed", String(foco));
+    $("#bt-foco").textContent = foco ? "Sair do modo foco" : "Modo foco";
+    $("#bt-foco").hidden = !noTrabalho;
     desenharAvisos();
     if (noTrabalho) desenharTrabalho(); else desenharPainel();
     if (REAL) REAL.salvar();          // grava o que mudou desde a última vez
@@ -3259,6 +3316,7 @@
     $("#dn-projeto-caixa").hidden = como === "projeto";
     $("#dn-resp-caixa").hidden = como === "projeto";
     $("#dn-prazo-caixa").hidden = como === "projeto";
+    $("#dn-feita").hidden = como === "projeto";   // projeto nasce sempre aberto
   }
   function pedirNova(ctx) {
     novaCtx = ctx;
@@ -3372,6 +3430,10 @@
   const ACOES = {
     nada()               { return false; },
     ir()                 { tela = tela === "trabalho" ? "painel" : "trabalho"; },
+    foco() {
+      const v = !emFoco(); focoSemGuardar[eu] = v; guardarFoco(v);
+      if (v && vista.tipo !== "caixa") vista = { tipo:"caixa", id:"minhas" };
+    },
     fechar({ id })       { $("#" + id).close(); return false; },
     vista({ tipo, id })  { tela = "trabalho"; vista = { tipo, id }; mesVer = null; notaDestaque = null; },
     "alternar-olhados"() { verOlhados = !verOlhados; },
@@ -3504,7 +3566,7 @@
     "fe-tirar"({ id })   { const k = FERIAS.findIndex(x => x.id === id); if (k >= 0) FERIAS.splice(k, 1); },
 
     // ---- minhas anotações (versão 24) ----
-    "nota-ver"({ id })    { tela = "trabalho"; vista = { tipo:"caixa", id:"anotacoes" }; notaDestaque = id; },
+    "nota-ver"({ id })    { tela = "trabalho"; vista = { tipo:"caixa", id:"anotacoes" }; notaDestaque = id; secoesAbertas[eu + ":f-notas"] = true; },
     "nota-apagar"({ id }) { const k = ANOTACOES.findIndex(n => n.id === id && n.quem === eu); if (k >= 0) ANOTACOES.splice(k, 1); },
     "nota-tarefa"({ id }) {
       const n = ANOTACOES.find(x => x.id === id);
@@ -3704,7 +3766,7 @@
     "ideia-descartar"({ id }) { const k = IDEIAS.findIndex(x => x.id === id); if (k >= 0) IDEIAS.splice(k, 1); },
 
     // ---- diálogo de novo trabalho ----
-    "dn-salvar"() {
+    "dn-salvar"({ feita }) {
       const titulo = $("#dn-titulo").value.trim();
       if (!titulo) { $("#dn-titulo").focus(); return false; }
       const como = $("#dn-como").value, f = $("#dn-frente").value;
@@ -3717,6 +3779,17 @@
         const t = novaTarefa(f, titulo, { projeto: $("#dn-projeto").value || null,
                                           responsavel: $("#dn-resp").value || null, origem: novaCtx.origem,
                                           prazo: $("#dn-prazo").value || null });
+        if (feita) {
+          // Revisão de 02/12: o trabalho já foi feito — a tarefa nasce concluída hoje e a ficha
+          // abre no "o que foi entregue", que vai para o rascunho do Petrvs.
+          if (!t.responsavel) t.responsavel = eu;
+          concluir(t, "registrou como já concluída");
+          if (novaCtx.depois) novaCtx.depois(t, "tarefa");
+          avisoMsg = `Registrada como concluída em <b>${ondeDe(t)}</b>: ${t.titulo.replace(/\.$/, "")}.`;
+          novaCtx = null; $("#dlg-nova").close();
+          setTimeout(() => abrirTarefa(t.id), 0);
+          return;
+        }
         avisarQuemRecebeu(t);
         if (novaCtx.depois) novaCtx.depois(t, "tarefa");
         avisoMsg = `Tarefa aberta em <b>${ondeDe(t)}</b>${t.responsavel === eu ? ", no seu nome" : t.responsavel ? ", com " + curto(t.responsavel) : ", sem dono"}: ${t.titulo}.`;

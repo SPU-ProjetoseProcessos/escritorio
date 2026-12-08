@@ -56,6 +56,12 @@
   }
 
   * { box-sizing: border-box; }
+  /* 08/12/2026: a faixa do protótipo, no próprio arquivo, para aparecer também no artefato.
+     Cor cheia de propósito: é alarme — quem marca algo aqui perde, porque nada fica gravado. */
+  .faixa-prototipo { flex:none; background:#7c2d12; color:#fff; font-size:14px; font-weight:700; line-height:1.45;
+                     padding:8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); text-align:center; }
+  .faixa-prototipo a { color:#fff; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
+  .faixa-prototipo span { font-weight:600; }
   /* O atributo hidden perde para qualquer display: de classe; aqui ele volta a mandar. */
   [hidden] { display:none !important; }
   body { margin:0; background: var(--bg); color: var(--fg); font-family: var(--fonte-ui); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased;
@@ -691,8 +697,9 @@
   </div>
 </dialog>
 
-<div id="epp-portal">
 <style>
+  /* 08/12/2026: o estilo fica fora do portal, que é removido ao entrar; sem isso o aviso de
+     falha de gravação perdia o estilo e ficava invisível. */
   #epp-portal { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:24px 16px; background:var(--bg); }
   #epp-portal .cartao { width:min(420px, 100%); background:var(--surface); border:1.5px solid var(--border-forte); border-radius:12px; padding:26px 24px; display:grid; gap:14px; }
   #epp-portal h1 { margin:0; font-size:21px; color:var(--fg); }
@@ -705,6 +712,7 @@
   #epp-aviso { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:60; max-width:min(560px, calc(100% - 32px));
                background:var(--alerta); color:#fff; font-weight:700; font-size:15px; padding:10px 16px; border-radius:8px; }
 </style>
+<div id="epp-portal">
 <form class="cartao" id="epp-form">
   <div id="epp-entrada" hidden>
     <div style="display:grid;gap:14px">
@@ -760,13 +768,17 @@
   // Agora a renovação é uma só, e as outras esperam por ela.
   let renovando = null;
   async function token() {
-    if (!sessao) throw Object.assign(new Error("sem sessão"), { status: 401 });
+    if (!sessao) { entrarDeNovo(); throw Object.assign(new Error("sem sessão"), { status: 401 }); }
     if (Date.now() > sessao.expira - 60000) {
+      // 08/12/2026: só desiste do login quando o servidor recusa a renovação. Falha de rede (o
+      // computador acabou de voltar do modo de espera, a internet ainda não voltou) mantém o
+      // login, e a gravação tenta de novo em seguida — antes, o login era jogado fora e nada
+      // mais gravava até a pessoa recarregar a página.
       if (!renovando) renovando = pedirToken("refresh_token", { refresh_token: sessao.refresh_token })
-        .then(s => { guardar(s); }, () => { guardar(null); })
+        .then(s => { guardar(s); }, e => { if (e.status === 400 || e.status === 401) guardar(null); else throw e; })
         .finally(() => { renovando = null; });
       await renovando;
-      if (!sessao) throw Object.assign(new Error("sessão vencida"), { status: 401 });
+      if (!sessao) { entrarDeNovo(); throw Object.assign(new Error("sessão vencida"), { status: 401 }); }
     }
     return sessao.access_token;
   }
@@ -776,7 +788,7 @@
     if (prefer) h["Prefer"] = prefer;
     if (faixa) h["Range"] = faixa;
     const r = await fetch(`${URL_BASE}/rest/v1/${caminho}`, { method: metodo, headers: h, body: corpo && JSON.stringify(corpo) });
-    if (r.status === 401) { guardar(null); throw Object.assign(new Error("sessão vencida"), { status: 401 }); }
+    if (r.status === 401) { guardar(null); entrarDeNovo(); throw Object.assign(new Error("sessão vencida"), { status: 401 }); }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || r.statusText), { status: r.status }); }
     return r.status === 204 ? null : r.json().catch(() => null);
   }
@@ -788,6 +800,38 @@
       lista.push(...parte);
       if (parte.length < 1000) return lista;
     }
+  }
+
+  // 08/12/2026: o login venceu com a área aberta. Antes só aparecia um aviso (que, além disso,
+  // perdia o estilo e ficava invisível), e o que a pessoa fizesse dali em diante se perdia ao
+  // recarregar. Agora a tela pede o login por cima, sem apagar nada: entrando, grava o que ficou.
+  function entrarDeNovo() {
+    if (!window.EPP_DADOS || $("#epp-de-novo")) return;
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());   // a janela de login fica por cima de tudo
+    const quem = window.EPP_DADOS.eu, div = document.createElement("div");
+    div.id = "epp-portal"; div.className = "epp-de-novo";
+    div.innerHTML = `<form class="cartao" id="epp-de-novo">
+      <h1>Entre de novo</h1>
+      <p>O seu login venceu. O que você fez nesta tela continua aqui e é gravado assim que você entrar.</p>
+      <label>E-mail <input type="email" id="epp-email2" autocomplete="username" required></label>
+      <label>Senha <input type="password" id="epp-senha2" autocomplete="current-password" required></label>
+      <p id="epp-msg2" role="alert" style="color:var(--alerta);font-weight:700;min-height:1.3em"></p>
+      <button type="submit" id="epp-entrar2">Entrar</button></form>`;
+    document.body.appendChild(div);
+    $("#epp-de-novo").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const email = $("#epp-email2").value.trim(), senha = $("#epp-senha2").value;
+      if (!email || !senha) { $("#epp-msg2").textContent = "Escreva o e-mail e a senha."; return; }
+      $("#epp-entrar2").disabled = true;
+      try {
+        const s = await pedirToken("password", { email, password: senha });
+        if (nomeDe[s.uid] !== quem) { $("#epp-msg2").textContent = `Este login não é o de ${quem}. Para trocar de pessoa, recarregue a página.`; return; }
+        guardar(s); div.remove(); aviso(""); falhas = 0; salvar();
+      } catch (e) {
+        $("#epp-msg2").textContent = e.status === 400 ? "E-mail ou senha não conferem." : "Não consegui falar com o servidor. Confira a internet e tente de novo.";
+      } finally { $("#epp-entrar2").disabled = false; }
+    });
+    setTimeout(() => $("#epp-email2") && $("#epp-email2").focus());
   }
 
   // ---------------------------------------------------------------- tela de entrada
@@ -977,7 +1021,7 @@
       falhas = 0; aviso("");
     } catch (e) {
       falhas++;
-      if (e.status === 401) { aviso("A sessão venceu. Recarregue a página e entre de novo — o que você fez agora pode não ter sido gravado."); }
+      if (e.status === 401) { aviso("O seu login venceu. Entre de novo na janela aberta: o que você fez ainda não foi gravado."); }
       else aviso("Não consegui gravar a última mudança no banco. Vou tentar de novo em alguns segundos; se continuar, recarregue a página.");
       setTimeout(salvar, Math.min(30000, 3000 * falhas));
     } finally {
@@ -990,6 +1034,25 @@
   function trocarConteudo(alvo, novo) {
     if (Array.isArray(alvo)) { alvo.splice(0, alvo.length, ...novo); return; }
     Object.keys(alvo).forEach(k => delete alvo[k]); Object.assign(alvo, novo);
+  }
+  // 08/12/2026: o que a pessoa já escreveu num campo e ainda não gravou (as datas das férias,
+  // o nome de uma tarefa nova…) sumia quando a atualização automática redesenhava a tela — por
+  // exemplo, ao voltar de outra aba, como a do SouGov. Agora o rascunho é guardado antes e
+  // devolvido depois. Só vale para campo que a pessoa mudou e que a tela redesenhou em branco.
+  const CAMPOS = "#tela-trabalho input, #tela-trabalho textarea, #tela-trabalho select, #tela-painel input, #tela-painel textarea, #tela-painel select";
+  const chaveDoCampo = e => e.id ? "#" + e.id
+    : [...e.attributes].filter(a => a.name.startsWith("data-") || a.name === "aria-label" || a.name === "placeholder")
+        .map(a => a.name + "=" + a.value).sort().join("|");
+  const mudado = e => e.tagName === "SELECT" ? e.selectedIndex !== Math.max(0, [...e.options].findIndex(o => o.defaultSelected))
+    : (e.type === "checkbox" || e.type === "radio") ? false : e.value !== e.defaultValue;
+  function guardarRascunhos() {
+    const r = new Map();
+    document.querySelectorAll(CAMPOS).forEach(e => { const k = chaveDoCampo(e); if (k && mudado(e)) r.set(k, e.value); });
+    return r;
+  }
+  function devolverRascunhos(r) {
+    if (!r.size) return;
+    document.querySelectorAll(CAMPOS).forEach(e => { const k = chaveDoCampo(e); if (r.has(k) && !mudado(e)) e.value = r.get(k); });
   }
   async function atualizar(comAcessos) {
     if (!R || gravando || ocupado() || document.visibilityState !== "visible") return;
@@ -1015,8 +1078,10 @@
       });
       if (acessos) trocarConteudo(R.ACESSOS, acessos);
       tirarFoto();
+      const rascunhos = guardarRascunhos();
       redesenhar();
-    } catch (e) { if (e.status === 401) aviso("A sessão venceu. Recarregue a página e entre de novo."); }
+      devolverRascunhos(rascunhos);
+    } catch (e) { if (e.status === 401) aviso("O seu login venceu. Entre de novo na janela aberta."); }
   }
 
   function ligar(refs, desenhar, temFichaAberta) {
@@ -1118,7 +1183,8 @@ window.iniciarArea = () => {
     { id:"p-m2",     frente:"mapeamento",   nome:"Mapeamento da Autorização de Obras" },
     { id:"p-manual", frente:"artefatos",    nome:"Manual interativo da instrução de Cessão de Uso",
       estado:"depois", motivo:"prioridades" },
-    { id:"p-diag",   frente:"prototipacao", nome:"Diagnóstico Patrimonial do Imóvel" },
+    { id:"p-diag",   frente:"prototipacao", nome:"Diagnóstico Patrimonial do Imóvel",
+      url:"https://sostena-boop.github.io/diagnostico-patrimonial-spu/" },
     { id:"p-mgc",    frente:"prototipacao", nome:"Monitoramento de contratos do MGC",   // 16/11/2026
       url:"https://spu-projetoseprocessos.github.io/monitoramento-contratos-mgc-spu/" },
     { id:"p-spunet", frente:"prototipacao", nome:"Alteração SPUnet Cadastro",
@@ -3902,6 +3968,7 @@ window.iniciarArea = () => {
       const per = ate ? `de ${ddmm(de)} a ${ddmm(ate)}` : `desde ${ddmm(de)}, sem prazo`;
       avisoMsg = situacao === "pedida" ? `Registrado: ${ROTULO_AUSENCIA[tipo]} ${per}. A chefia é avisada para ${tipo === "recesso" ? "aprovar" : "homologar no SouGov"}.`
                                        : `Marcado e ${tipo === "recesso" ? "aprovado" : "homologado"}: ${curto(quem)}, ${ROTULO_AUSENCIA[tipo]} ${per}.`;
+      if (!REAL) avisoMsg += ` <b>Atenção: isto é o protótipo, e nada fica gravado. Marque na área da equipe.</b>`;
     },
     "fe-homologar"({ id }) { if (eu !== CHEFE) return false; const f = FERIAS.find(x => x.id === id); f.situacao = "homologada";
       avisoMsg = `${f.tipo === "recesso" ? "Recesso aprovado" : "Homologado no SouGov"}: ${curto(f.quem)}, ${periodo(f)}. No período, o suplente assume as tarefas.`; },
@@ -4369,6 +4436,7 @@ window.iniciarArea = () => {
 
   if (REAL) {
     $("label.quem").hidden = true;      // na versão de verdade, é quem fez login
+    if ($("#faixa-prototipo")) $("#faixa-prototipo").remove();
     REAL.ligar({ FRENTES, PROJETOS, TAREFAS, ROTINAS, FERIAS, ANOTACOES, IDEIAS, AVISOS, PEDIDOS,
                  MESES_FECH, PLANOS, ESTILO, ENTREGAS, ENTREGA_DA_FRENTE, PLANO_ENTREGAS, ACESSOS, ATALHOS },
                () => desenhar(), () => !!document.querySelector("dialog[open]"));

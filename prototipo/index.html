@@ -56,6 +56,12 @@
   }
 
   * { box-sizing: border-box; }
+  /* 08/12/2026: a faixa do protótipo, no próprio arquivo, para aparecer também no artefato.
+     Cor cheia de propósito: é alarme — quem marca algo aqui perde, porque nada fica gravado. */
+  .faixa-prototipo { flex:none; background:#7c2d12; color:#fff; font-size:14px; font-weight:700; line-height:1.45;
+                     padding:8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); text-align:center; }
+  .faixa-prototipo a { color:#fff; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
+  .faixa-prototipo span { font-weight:600; }
   /* O atributo hidden perde para qualquer display: de classe; aqui ele volta a mandar. */
   [hidden] { display:none !important; }
   body { margin:0; background: var(--bg); color: var(--fg); font-family: var(--fonte-ui); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased;
@@ -472,7 +478,9 @@
   .validar li::marker { color:var(--fg-muted); font-family:var(--fonte-codigo); font-size:13px; }
 </style>
 
-<div style="flex:none;background:#7c2d12;color:#fff;font:700 14px/1.4 system-ui,sans-serif;padding:7px 16px;text-align:center">PROTÓTIPO — os dados são de exemplo, nada aqui é real e nada fica gravado. Troque o "vendo como" para ver a tela de cada pessoa.</div>
+<div class="faixa-prototipo" id="faixa-prototipo">PROTÓTIPO — dados de exemplo; nada do que se faz aqui fica gravado.
+  <a href="https://spu-projetoseprocessos.github.io/escritorio/epp/" target="_blank" rel="noopener">Para registrar de verdade, entre na área da equipe →</a>
+  <span>Troque o "vendo como" para ver a tela de cada pessoa.</span></div>
 <header class="topo">
   <div class="interno">
     <span class="marca">
@@ -771,7 +779,8 @@
     { id:"p-m2",     frente:"mapeamento",   nome:"Mapeamento da Autorização de Obras" },
     { id:"p-manual", frente:"artefatos",    nome:"Manual interativo da instrução de Cessão de Uso",
       estado:"depois", motivo:"prioridades" },
-    { id:"p-diag",   frente:"prototipacao", nome:"Diagnóstico Patrimonial do Imóvel" },
+    { id:"p-diag",   frente:"prototipacao", nome:"Diagnóstico Patrimonial do Imóvel",
+      url:"https://sostena-boop.github.io/diagnostico-patrimonial-spu/" },
     { id:"p-mgc",    frente:"prototipacao", nome:"Monitoramento de contratos do MGC",   // 16/11/2026
       url:"https://spu-projetoseprocessos.github.io/monitoramento-contratos-mgc-spu/" },
     { id:"p-spunet", frente:"prototipacao", nome:"Alteração SPUnet Cadastro",
@@ -3554,6 +3563,7 @@
       const per = ate ? `de ${ddmm(de)} a ${ddmm(ate)}` : `desde ${ddmm(de)}, sem prazo`;
       avisoMsg = situacao === "pedida" ? `Registrado: ${ROTULO_AUSENCIA[tipo]} ${per}. A chefia é avisada para ${tipo === "recesso" ? "aprovar" : "homologar no SouGov"}.`
                                        : `Marcado e ${tipo === "recesso" ? "aprovado" : "homologado"}: ${curto(quem)}, ${ROTULO_AUSENCIA[tipo]} ${per}.`;
+      if (!REAL) avisoMsg += ` <b>Atenção: isto é o protótipo, e nada fica gravado. Marque na área da equipe.</b>`;
     },
     "fe-homologar"({ id }) { if (eu !== CHEFE) return false; const f = FERIAS.find(x => x.id === id); f.situacao = "homologada";
       avisoMsg = `${f.tipo === "recesso" ? "Recesso aprovado" : "Homologado no SouGov"}: ${curto(f.quem)}, ${periodo(f)}. No período, o suplente assume as tarefas.`; },
@@ -4021,6 +4031,7 @@
 
   if (REAL) {
     $("label.quem").hidden = true;      // na versão de verdade, é quem fez login
+    if ($("#faixa-prototipo")) $("#faixa-prototipo").remove();
     REAL.ligar({ FRENTES, PROJETOS, TAREFAS, ROTINAS, FERIAS, ANOTACOES, IDEIAS, AVISOS, PEDIDOS,
                  MESES_FECH, PLANOS, ESTILO, ENTREGAS, ENTREGA_DA_FRENTE, PLANO_ENTREGAS, ACESSOS, ATALHOS },
                () => desenhar(), () => !!document.querySelector("dialog[open]"));

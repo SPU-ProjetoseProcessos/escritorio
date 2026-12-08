@@ -4,8 +4,8 @@ Página do Escritório de Processos (EPP · CGGES), da Secretaria do Patrimônio
 
 - `index.html` — a página de acesso livre: o que o Escritório faz, as ferramentas, e o
   "Fale com a equipe".
-- `prototipo/` — protótipo da área de trabalho da equipe, com dados de exemplo. Nada ali é
-  real, e nada fica gravado.
+- `prototipo/` — o protótipo da área da equipe foi desativado em 08/12/2026; o endereço avisa
+  e leva à área da equipe.
 - `epp/` — a área da equipe de verdade: entra com o login do SPUProcessos e grava no banco.
 
 Os arquivos são gerados; não edite aqui.

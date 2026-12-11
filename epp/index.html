@@ -553,6 +553,10 @@
       <div id="ft-devido-caixa"><dt>Devemos a</dt><dd id="ft-devido"></dd></div>
     </dl>
     <div class="grupo">
+      <span>Links</span>
+      <div id="ft-links"></div>
+    </div>
+    <div class="grupo">
       <span>Comentários</span>
       <div class="notas" id="ft-notas"></div>
     </div>
@@ -2810,6 +2814,54 @@ window.iniciarArea = () => {
   // Lê o que está escrito no formulário dos atalhos, sem gravar.
   const atalhosDoForm = () => [...document.querySelectorAll(".at-linha")].map(l =>
     ({ nome: l.querySelector(".at-nome").value.trim(), url: l.querySelector(".at-url").value.trim() }));
+
+  // ---------------------------------------------------------------------
+  //  Versão 48: LINKS em projeto e tarefa.
+  //  Decidido por Juarez em 11/12/2026: vários links por item, e qualquer
+  //  servidor pode inserir — ao contrário dos atalhos, que são só do chefe.
+  //  Reaproveita o desenho e a validação dos atalhos. O campo `url` antigo do
+  //  projeto continua valendo; na primeira vez que alguém edita os links, ele
+  //  é absorvido pela lista, para não ficarem duas fontes do mesmo endereço.
+  // ---------------------------------------------------------------------
+  let editandoLinks = null;        // "projeto|p-x" ou "tarefa|t-y"
+  let linksEdit = null;            // a lista sendo editada, antes de salvar
+  const chaveLinks = (tipo, id) => tipo + "|" + id;
+  const linksDe = item => [...(item.url ? [{ nome: "ferramenta", url: item.url }] : []), ...(item.links || [])];
+  const linksDoForm = () => [...document.querySelectorAll(".lk-linha")].map(l =>
+    ({ nome: l.querySelector(".lk-nome").value.trim(), url: l.querySelector(".lk-url").value.trim() }));
+  const itemDeLinks = (tipo, id) => tipo === "projeto" ? projeto(id) : TAREFAS.find(x => x.id === id);
+
+  function corpoLinks(item, tipo) {
+    const chave = chaveLinks(tipo, item.id);
+    if (editandoLinks === chave) {
+      const lista = linksEdit && linksEdit.length ? linksEdit : [{ nome: "", url: "" }];
+      return `
+      <div class="at-edita">
+        ${lista.map((a, i) => `
+          <div class="at-linha lk-linha" data-lk="${i}">
+            <input type="text" class="at-nome lk-nome" maxlength="40" value="${attr(a.nome || "")}"
+                   placeholder="o que é" aria-label="Nome do link ${i + 1}">
+            <input type="url" class="at-url lk-url" maxlength="300" value="${attr(a.url || "")}"
+                   placeholder="https://…" aria-label="Endereço do link ${i + 1}">
+            <button type="button" class="link fino" data-acao="lk-tirar" data-id="${i}" data-tipo="${tipo}" data-item="${item.id}">tirar</button>
+          </div>`).join("")}
+        <button type="button" class="link" data-acao="lk-mais" data-tipo="${tipo}" data-item="${item.id}">+ outro link</button>
+        <div class="grupo-linha">
+          <button type="button" class="bt pri" data-acao="lk-salvar" data-tipo="${tipo}" data-item="${item.id}">Salvar</button>
+          <button type="button" class="bt" data-acao="lk-cancelar" data-tipo="${tipo}" data-item="${item.id}">Cancelar</button>
+        </div>
+      </div>`;
+    }
+    const lista = linksDe(item);
+    return `
+      ${lista.length ? `<div class="atalhos">${lista.map(a => a.url
+          ? `<a class="atalho" href="${attr(a.url)}" target="_blank" rel="noopener" title="Abrir ${attr(a.nome || a.url)} em outra aba">${esc(a.nome || a.url)} <span aria-hidden="true">↗</span></a>`
+          : `<span class="atalho sem" title="Falta o endereço">${esc(a.nome)} <small>sem endereço</small></span>`).join("")}</div>`
+        : `<p class="vazio">Nenhum link.</p>`}
+      <div class="atalhos-pe"><button type="button" class="link fino" data-acao="lk-editar" data-tipo="${tipo}" data-item="${item.id}">${lista.length ? "editar os links" : "acrescentar link"}</button></div>`;
+  }
+  const blocoLinks = (item, tipo, cor) =>
+    bloco(cor, "Links", linksDe(item).length || "", corpoLinks(item, tipo));
   let notaDestaque = null;   // versão 26: a anotação clicada no quadrinho da direita
   function linhaAnotacao(n) {
     const pjs = PROJETOS.filter(p => p.estado === "ativo");
@@ -3044,8 +3096,10 @@ window.iniciarArea = () => {
   }
 
   // O link para a ferramenta em si, para quem está trabalhando nela.
-  const linkFerramenta = (p, curto_) => !p.url ? ""
-    : `<a class="${curto_ ? "projeto-abrir" : "link"}" href="${p.url}" target="_blank" rel="noopener" title="Abrir ${p.nome} em outra aba">${curto_ ? "ferramenta ↗" : `Abrir ${p.nome} ↗`}</a>`;
+  // Versão 48: depois que os links viram lista, o botão da banda usa o primeiro.
+  const enderecoDe = p => p.url || ((p.links || []).find(a => a.url) || {}).url || "";
+  const linkFerramenta = (p, curto_) => !enderecoDe(p) ? ""
+    : `<a class="${curto_ ? "projeto-abrir" : "link"}" href="${enderecoDe(p)}" target="_blank" rel="noopener" title="Abrir ${p.nome} em outra aba">${curto_ ? "ferramenta ↗" : `Abrir ${p.nome} ↗`}</a>`;
   // A data de volta do projeto paralisado: chip enquanto não chega, etiqueta cheia quando chega.
   const voltaProjeto = p => !p.volta ? ""
     : dData(p.volta) <= hoje ? '<span class="pill cheia s-voltar">hora de voltar</span>'
@@ -3104,6 +3158,7 @@ window.iniciarArea = () => {
         </div>`
       : banda(f.cor, "Projeto · " + f.nome, p.nome, resumo, linkFerramenta(p) + acoes +
           (eu === CHEFE ? `<div class="grupo-linha"><button type="button" class="link fino" data-acao="pj-nome" data-id="${p.id}">Mudar o nome do projeto</button></div>` : ""))}
+      ${blocoLinks(p, "projeto", f.cor)}
       ${rots.length ? bloco(f.cor, "Tarefas recorrentes", rots.length, rots.map(x => linhaRotina(x, { pessoa:true })).join("")) : ""}
       ${blocoBotao(f.cor, "Tarefas abertas", r.abertas.length,
           r.abertas.sort(porUrgencia).map(t => linhaTarefa(t, { pessoa:true, atribuir:true })).join(""),
@@ -3612,6 +3667,7 @@ window.iniciarArea = () => {
           projeto:"a conclusão de um projeto", ideia:"uma ideia guardada" }[t.origem.tipo];
     $("#ft-devido-caixa").hidden = !t.devido_a;
     $("#ft-devido").textContent = t.devido_a || "";
+    $("#ft-links").innerHTML = corpoLinks(t, "tarefa");
     $("#ft-notas").innerHTML =
       t.notas.slice().reverse().map(n =>
         `<div><time>${dBR(dData(n.quando))} · ${curto(n.quem)}</time><span>${n.texto}</span></div>`).join("") +
@@ -3894,6 +3950,50 @@ window.iniciarArea = () => {
       if (ruim) { avisoMsg = !ruim.nome ? "Falta o nome de um atalho." : `O endereço de <b>${esc(ruim.nome)}</b> precisa começar com https://`; return; }
       ATALHOS.lista = l; editandoAtalhos = false;
       avisoMsg = "Atalhos atualizados.";
+    },
+    // ---- links (versão 48): projeto e tarefa, vários, e qualquer servidor mexe ----
+    // Não tem trava de perfil: foi decisão expressa. A única crítica é a do
+    // endereço, a mesma dos atalhos — só http e https entram.
+    "lk-editar"({ tipo, item }) {
+      const x = itemDeLinks(tipo, item); if (!x) return false;
+      editandoLinks = chaveLinks(tipo, item);
+      linksEdit = linksDe(x).map(a => ({ nome: a.nome || "", url: a.url || "" }));
+      if (!linksEdit.length) linksEdit = [{ nome: "", url: "" }];
+      if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; }
+    },
+    "lk-mais"({ tipo }) {
+      linksEdit = [...linksDoForm(), { nome: "", url: "" }];
+      if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; }
+    },
+    "lk-tirar"({ tipo, id }) {
+      linksEdit = linksDoForm().filter((_, i) => i !== Number(id));
+      if (!linksEdit.length) linksEdit = [{ nome: "", url: "" }];
+      if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; }
+    },
+    "lk-cancelar"({ tipo }) {
+      editandoLinks = null; linksEdit = null;
+      if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; }
+    },
+    "lk-salvar"({ tipo, item }) {
+      const x = itemDeLinks(tipo, item); if (!x) return false;
+      const lista = linksDoForm().filter(a => a.nome || a.url);
+      linksEdit = lista.length ? lista : [{ nome: "", url: "" }];   // recusado, volta com o que foi escrito
+      const semEndereco = lista.find(a => !a.url);
+      if (semEndereco) { avisoMsg = `Falta o endereço de <b>${esc(semEndereco.nome)}</b>.`;
+        if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; } return; }
+      const ruim = lista.find(a => !/^https?:\/\/\S+\.\S+/.test(a.url));
+      if (ruim) { avisoMsg = `O endereço de <b>${esc(ruim.nome || "um dos links")}</b> não parece um link. Comece com https://`;
+        if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; } return; }
+      lista.forEach(a => { if (!a.nome) a.nome = a.url.replace(/^https?:\/\//, "").replace(/\/.*$/, ""); });
+      const antes = linksDe(x).length;
+      x.links = lista;
+      delete x.url;                       // o endereço antigo do projeto foi absorvido pela lista
+      if (tipo === "tarefa") x.mexido = dISO(hoje);
+      editandoLinks = null; linksEdit = null;
+      avisoMsg = !lista.length ? "Links retirados."
+        : lista.length > antes ? plural(lista.length - antes, "link acrescentado", "links acrescentados") + "."
+        : "Links atualizados.";
+      if (tipo === "tarefa") { abrirTarefaDeNovo(); return false; }
     },
     // ---- nome do projeto (versão 35): só o chefe, como as demais decisões do projeto ----
     "pj-nome"({ id }) { if (eu !== CHEFE) return false; editandoProjeto = id;
